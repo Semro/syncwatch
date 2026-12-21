@@ -63,21 +63,23 @@ jobs:
           include-hidden-files: true
 
       - name: Submit
+        working-directory: packages/syncwatch-extension
         run: |
           npx wxt submit \
-            --chrome-zip ./packages/syncwatch-extension/.output/*-chrome.zip \
-            --firefox-zip ./packages/syncwatch-extension/.output/*-firefox.zip \
-            --firefox-sources-zip ./packages/syncwatch-extension/.output/*-sources.zip
+            --chrome-zip .output/*-chrome.zip \
+            --firefox-zip .output/*-firefox.zip \
+            --firefox-sources-zip .output/*-sources.zip
         env:
           DRY_RUN: ${{ inputs.dryRun }}
+          CHROME_API_VERSION: v2
+          CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
           CHROME_EXTENSION_ID: ${{ secrets.GOOGLE_EXTENSION_ID }}
-          CHROME_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          CHROME_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          CHROME_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL: ${{ secrets.CHROME_SERVICE_ACCOUNT_CLIENT_EMAIL }}
+          CHROME_SERVICE_ACCOUNT_PRIVATE_KEY: ${{ secrets.CHROME_SERVICE_ACCOUNT_PRIVATE_KEY }}
           CHROME_SKIP_SUBMIT_REVIEW: true
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_API_KEY }}
-          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_CLIENT_SECRET}}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_CLIENT_SECRET }}
 
       - name: Commit and Push
         if: ${{ !inputs.dryRun }}
