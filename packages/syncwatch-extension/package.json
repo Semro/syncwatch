@@ -13,6 +13,7 @@
     "@types/react-dom": "^19.3.0",
     "@wxt-dev/module-react": "^1.2.2",
     "dotenv": "^18.0.10",
+    "web-ext": "^10.10.0",
     "wxt": "^0.21.5"
   },
   "dependencies": {
