@@ -14,6 +14,7 @@ import type {
   Share,
   User,
 } from 'syncwatch-types';
+import { checkUserNameAndRoom } from './validation.js';
 import type { SocketId } from '../../node_modules/socket.io-adapter/dist/in-memory-adapter.d.ts';
 
 const debug = false;
@@ -58,14 +59,6 @@ function printStatus() {
       console.log(`${roomid.size} user(s), ${rooms.size} room(s)`);
     }, printStatusTime);
   }
-}
-
-function checkUserNameAndRoom(data: User) {
-  if (!data.name || data.name.trim() === '') return serverError['socket_error_write_name'];
-  if (data.name.length < 2 || data.name.length > 24) return serverError['socket_error_name_length'];
-  if (!data.room || data.room.trim() === '') return serverError['socket_error_write_room'];
-  if (data.room.length < 2 || data.room.length > 24) return serverError['socket_error_room_length'];
-  return null;
 }
 
 class Room {
