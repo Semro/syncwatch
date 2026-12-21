@@ -25,3 +25,6 @@ jobs:
 
       - name: Run type checker
         run: npm run compile
+
+      - name: Run server tests
+        run: npm test -w syncwatch-server

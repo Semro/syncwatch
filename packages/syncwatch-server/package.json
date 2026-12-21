@@ -8,6 +8,7 @@
   "type": "module",
   "scripts": {
     "compile": "npm run build -w syncwatch-types && tsc --noEmit",
+    "test": "npm run build -w syncwatch-types && node --test *.test.mjs",
     "build": "tsc --build && ncc build build/server.js -o build -s --target es2024",
     "start": "node --enable-source-maps build/index.js",
     "start:dev": "npm run build && npm run start",
