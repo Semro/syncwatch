@@ -4,15 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "scripts": {
     "build": "npx -y tsc --build",
     "compile": "tsc --noEmit"
   },
-  "files": [
-    "build"
-  ],
+  "files": ["build"],
   "exports": {
     ".": {
       "import": "./build/types.js",
