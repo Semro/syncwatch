@@ -1,10 +1,10 @@
-import {
-  type ErrorEventSocket,
-  type RoomEvent,
-  type Share,
+import type {
+  ErrorEventSocket,
+  RoomEvent,
+  Share,
   SocketEvent,
-  type User,
-  type UserList,
+  User,
+  UserList,
 } from 'syncwatch-types';
 
 import type { Browser } from 'wxt/browser';

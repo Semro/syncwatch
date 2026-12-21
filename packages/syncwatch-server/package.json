@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "compile": "npm run build -w syncwatch-types && tsc --noEmit",
-    "build": "npm run compile && ncc build server.ts -o build -s --target es2024",
+    "build": "tsc --build && ncc build build/server.js -o build -s --target es2024",
     "start": "node --enable-source-maps build/index.js",
     "start:dev": "npm run build && npm run start",
     "start:production": "npm run start"
@@ -21,13 +21,13 @@
   "author": "Semro",
   "license": "MIT",
   "dependencies": {
-    "express": "^5.1.0",
-    "rate-limiter-flexible": "^7.1.0",
-    "socket.io": "^4.8.1",
+    "express": "^5.3.0",
+    "rate-limiter-flexible": "^11.9.0",
+    "socket.io": "^4.8.4",
     "syncwatch-types": "*"
   },
   "devDependencies": {
-    "@types/express": "^5.0.1",
-    "@vercel/ncc": "^0.38.3"
+    "@types/express": "^5.0.6",
+    "@vercel/ncc": "^0.45.1"
   }
 }

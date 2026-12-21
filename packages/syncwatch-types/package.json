@@ -10,7 +10,9 @@
     "build": "npx -y tsc --build",
     "compile": "tsc --noEmit"
   },
-  "files": ["build"],
+  "files": [
+    "build"
+  ],
   "exports": {
     ".": {
       "import": "./build/types.js",

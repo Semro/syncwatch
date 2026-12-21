@@ -11,10 +11,5 @@
   },
   "devDependencies": {
     "csv-locales": "^1.2.2"
-  },
-  "overrides": {
-    "csv-locales": {
-      "csv-parse": "^4.4.6"
-    }
   }
 }

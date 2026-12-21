@@ -1,4 +1,4 @@
-import { ChromeTab, RuntimeMessage, RuntimeMessageName } from '@/types/types';
+import { type ChromeTab, type RuntimeMessage, RuntimeMessageName } from '@/types/types';
 import { type Socket, io } from 'socket.io-client';
 import {
   type ClientToServerEvents,
@@ -67,7 +67,7 @@ export default defineBackground(() => {
 
   function initConnectionUrl() {
     browser.storage.sync.get('connectionUrl', (obj) => {
-      if (!obj.connectionUrl) {
+      if (typeof obj.connectionUrl !== 'string' || !obj.connectionUrl) {
         browser.storage.sync.set({ connectionUrl: defaultUrl });
       } else {
         connectionUrl = obj.connectionUrl;
@@ -154,7 +154,7 @@ export default defineBackground(() => {
 
   function createNotification(
     id: string,
-    options: Browser.notifications.NotificationOptions<true>,
+    options: Browser.notifications.NotificationCreateOptions,
   ) {
     browser.notifications.create(id, options);
     browser.notifications.clear(id);
@@ -322,8 +322,9 @@ export default defineBackground(() => {
   });
 
   browser.storage.onChanged.addListener((changes) => {
-    if (changes.connectionUrl?.newValue) {
-      connectionUrl = changes.connectionUrl.newValue;
+    const newUrl = changes.connectionUrl?.newValue;
+    if (typeof newUrl === 'string' && newUrl) {
+      connectionUrl = newUrl;
       if (status !== 'disconnect') {
         if (socket) {
           socket.disconnect();
@@ -397,7 +398,7 @@ export default defineBackground(() => {
 
   browser.runtime.onInstalled.addListener(() => {
     browser.storage.sync.get('connectionUrl', (obj) => {
-      if (!obj.connectionUrl) return;
+      if (typeof obj.connectionUrl !== 'string') return;
       if (obj.connectionUrl.match('syncevent.herokuapp.com')) {
         browser.storage.sync.set({ connectionUrl: defaultUrl });
       }

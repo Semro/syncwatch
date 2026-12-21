@@ -1,7 +1,7 @@
-import { Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import dotenv from 'dotenv';
-import { Socket, io } from 'socket.io-client';
-import {
+import { type Socket, io } from 'socket.io-client';
+import type {
   ClientToServerEvents,
   RoomEvent,
   ServerToClientsEvents,

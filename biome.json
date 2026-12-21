@@ -1,19 +1,20 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
     "useIgnoreFile": true
   },
   "files": {
-    "ignore": [
-      "packages/syncwatch-extension/tests/test-page/**",
-      "packages/syncwatch-extension/.output/**",
-      "packages/syncwatch-extension/.wxt/**",
-      "packages/syncwatch-extension/playwright-report/**",
-      "packages/syncwatch-extension/test-results/**",
-      "packages/syncwatch-server/build/**",
-      "packages/syncwatch-types/build/**"
+    "includes": [
+      "**",
+      "!**/packages/syncwatch-extension/tests/test-page/**",
+      "!**/packages/syncwatch-extension/.output/**",
+      "!**/packages/syncwatch-extension/.wxt/**",
+      "!**/packages/syncwatch-extension/playwright-report/**",
+      "!**/packages/syncwatch-extension/test-results/**",
+      "!**/packages/syncwatch-server/build/**",
+      "!**/packages/syncwatch-types/build/**"
     ]
   },
   "formatter": {
@@ -27,13 +28,11 @@
     "attributePosition": "auto",
     "bracketSpacing": true
   },
-  "organizeImports": {
-    "enabled": true
-  },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": false,
+      "preset": "none",
       "correctness": {
         "noUnusedVariables": "error"
       },
@@ -43,10 +42,12 @@
         "useDefaultSwitchClause": "off"
       },
       "suspicious": {
-        "noConsole": "off",
-        "noConsoleLog": "off"
+        "noConsole": "off"
       }
     }
+  },
+  "yaml": {
+    "formatter": { "enabled": false }
   },
   "javascript": {
     "formatter": {

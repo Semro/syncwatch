@@ -1,5 +1,5 @@
-import { RuntimeMessage, RuntimeMessageName } from '@/types/types';
-import { RoomEvent } from 'syncwatch-types';
+import { type RuntimeMessage, RuntimeMessageName } from '@/types/types';
+import type { RoomEvent } from 'syncwatch-types';
 
 export default defineContentScript({
   matches: ['<all_urls>'],

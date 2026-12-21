@@ -15,9 +15,16 @@
     "compile": "tsc --build tsconfig.build.json"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4"
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^26.6.12"
   },
   "dependencies": {
-    "typescript": "^5.8.3"
+    "typescript": "^7.1.2"
+  },
+  "overrides": {
+    "csv-locales": {
+      "csv-parse": "^4.16.3",
+      "fs-extra": "^11.4.1"
+    }
   }
 }

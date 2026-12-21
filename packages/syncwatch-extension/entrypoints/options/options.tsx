@@ -30,16 +30,16 @@ function Options() {
   }
 
   useEffect(() => {
-    browser.storage.sync.get('connectionUrl').then((cu) => {
-      setConnectonUrl(cu['connectionUrl']);
+    browser.storage.sync.get('connectionUrl').then(({ connectionUrl }) => {
+      if (typeof connectionUrl === 'string') setConnectonUrl(connectionUrl);
     });
   }, []);
 
   return (
-    <Flex direction="column" gap={2} data-testId="screenshot">
+    <Flex direction="column" gap="spacing-2" data-testId="screenshot">
       <Text variant="header-1">{title}</Text>
       <form action={saveOptions}>
-        <Flex direction="column" gap="2">
+        <Flex direction="column" gap="spacing-2">
           <TextInput
             label="URL: "
             type="url"
@@ -47,7 +47,7 @@ function Options() {
             defaultValue={connectionUrl}
             id="input-server-url"
           />
-          <Flex justifyContent={'right'} alignItems={'center'} gap="2">
+          <Flex justifyContent="right" alignItems="center" gap="spacing-2">
             <Label theme="success" size="s">
               {status}
             </Label>

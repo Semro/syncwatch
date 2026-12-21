@@ -4,8 +4,8 @@ import ReactDOM from 'react-dom/client';
 import '@/css/theme.css';
 import '@gravity-ui/uikit/styles/styles.css';
 
-import { RuntimeMessage, RuntimeMessageName } from '@/types/types';
-import { Button, Flex, Link, Text, TextInput, ThemeProvider, spacing } from '@gravity-ui/uikit';
+import { type RuntimeMessage, RuntimeMessageName } from '@/types/types';
+import { Button, Flex, Link, Text, TextInput, ThemeProvider } from '@gravity-ui/uikit';
 import type { Share, User, UserList } from 'syncwatch-types';
 
 const typesOfData = [
@@ -99,7 +99,7 @@ function Popup() {
   }, []);
 
   return (
-    <Flex direction={'column'} width={'240px'} gap={'2'} data-testId="screenshot">
+    <Flex direction="column" width="240px" gap="spacing-2" data-testId="screenshot">
       <Flex justifyContent={'center'}>
         <Text variant="header-2">syncwatch</Text>
       </Flex>
@@ -127,7 +127,7 @@ function Popup() {
           }
           {share && (
             <Link href={share.url} target="_blank" onClick={onClickVideoLink} data-testId="shared">
-              <Flex alignItems={'center'} gap={2}>
+              <Flex alignItems="center" gap="spacing-2">
                 <img src={getFaviconFromUrl(share.url)} width="16px" height="16px" />
                 <Text variant="body-2" ellipsisLines={2}>
                   {share.title}
@@ -136,11 +136,11 @@ function Popup() {
             </Link>
           )}
           {users.length > 0 && (
-            <Flex direction="column" gap="1">
+            <Flex direction="column" gap="spacing-1">
               <Text variant="body-2">
                 {`${browser.i18n.getMessage('popup_usersInRoom')}:`.toLocaleLowerCase()}
               </Text>
-              <Flex className={spacing({ ml: 4 })} direction="column" data-testId="users-list">
+              <Flex marginInlineStart="spacing-4" direction="column" data-testId="users-list">
                 {users.map((user) => (
                   <Flex key={user}>
                     <Text>{user}</Text>
