@@ -43,7 +43,9 @@ function Popup() {
     if (isConnected) {
       sendToBackground('popupDisconnect');
     } else if (user) {
-      sendToBackground('popupJoin', { data: user });
+      const trimmedUser = { name: user.name.trim(), room: user.room.trim() };
+      setUser(trimmedUser);
+      sendToBackground('popupJoin', { data: trimmedUser });
       setConnectButtonValue(`${browser.i18n.getMessage('popup_button_connecting')}...`);
       setConnectionError('');
     }
@@ -100,14 +102,14 @@ function Popup() {
       </Flex>
       <TextInput
         name="name"
-        defaultValue={user?.name}
+        value={user?.name ?? ''}
         placeholder={browser.i18n.getMessage('popup_input_name')}
         onChange={(ev) => user && setUser({ ...user, name: ev.target.value })}
         id="input-name"
       />
       <TextInput
         name="room"
-        defaultValue={user?.room}
+        value={user?.room ?? ''}
         placeholder={browser.i18n.getMessage('popup_input_room')}
         onChange={(ev) => user && setUser({ ...user, room: ev.target.value })}
         id="input-room"

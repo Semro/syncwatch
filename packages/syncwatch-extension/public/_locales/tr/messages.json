@@ -30,10 +30,8 @@
   "socket_event_reconnect_failed": { "message": "yeniden bağlanma başarısız oldu" },
   "socket_error_write_name": { "message": "İsminizi yazın" },
   "socket_error_write_room": { "message": "Oda ismini yazın" },
-  "socket_error_name_length": { "message": "İsim uzunluğu 2 ile 24  karakter arasında olmalıdır" },
-  "socket_error_room_length": {
-    "message": "oda ismi uzunluğu 2 ile 24  karakter arasında olmalıdır"
-  },
+  "socket_error_name_length": { "message": "İsminiz en fazla 24 karakter olabilir" },
+  "socket_error_room_length": { "message": "Oda ismi en fazla 24 karakter olabilir" },
   "socket_error_too_many_requests": { "message": "Çok fazla istek" },
   "options_button_save": { "message": "Kaydet" },
   "options_saved": { "message": "Seçenekler kaydedildi" },

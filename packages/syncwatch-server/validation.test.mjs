@@ -1,46 +1,50 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkUserNameAndRoom } from './validation.ts';
-
-test('accepts a valid join payload', () => {
-  assert.equal(checkUserNameAndRoom({ name: 'alice', room: 'room' }), null);
-});
+import { parseJoin } from './validation.ts';
 
 test('rejects non-object join payloads without throwing', () => {
-  assert.equal(checkUserNameAndRoom(null), 'socket_error_write_name');
-  assert.equal(checkUserNameAndRoom(undefined), 'socket_error_write_name');
-  assert.equal(checkUserNameAndRoom('alice'), 'socket_error_write_name');
-  assert.equal(checkUserNameAndRoom(42), 'socket_error_write_name');
+  for (const payload of [null, undefined, 'alice', 42]) {
+    assert.deepEqual(parseJoin(payload), { error: 'socket_error_write_name' });
+  }
 });
 
 test('reports the first missing field', () => {
-  assert.equal(checkUserNameAndRoom({}), 'socket_error_write_name');
-  assert.equal(checkUserNameAndRoom({ room: 'room' }), 'socket_error_write_name');
-  assert.equal(checkUserNameAndRoom({ name: 'alice' }), 'socket_error_write_room');
+  assert.deepEqual(parseJoin({}), { error: 'socket_error_write_name' });
+  assert.deepEqual(parseJoin({ room: 'room' }), { error: 'socket_error_write_name' });
+  assert.deepEqual(parseJoin({ name: 'alice' }), { error: 'socket_error_write_room' });
 });
 
 test('rejects non-string, empty and whitespace-only names and rooms', () => {
-  for (const value of [null, 123, '', ' \t ']) {
-    assert.equal(checkUserNameAndRoom({ name: value, room: 'room' }), 'socket_error_write_name');
-    assert.equal(checkUserNameAndRoom({ name: 'alice', room: value }), 'socket_error_write_room');
+  for (const value of [null, 123, false, {}, [], '', ' \t ']) {
+    assert.deepEqual(parseJoin({ name: value, room: 'room' }), {
+      error: 'socket_error_write_name',
+    });
+    assert.deepEqual(parseJoin({ name: 'alice', room: value }), {
+      error: 'socket_error_write_room',
+    });
   }
 });
 
-test('accepts names and rooms of 2 and 24 characters', () => {
-  for (const length of [2, 24]) {
-    const value = 'a'.repeat(length);
-    assert.equal(checkUserNameAndRoom({ name: value, room: value }), null);
-  }
+test('accepts a single character for both name and room', () => {
+  const user = { name: 'A', room: '1' };
+  assert.deepEqual(parseJoin(user), user);
 });
 
-test('rejects names and rooms of 1 and 25 characters', () => {
-  for (const length of [1, 25]) {
-    const value = 'a'.repeat(length);
-    assert.equal(checkUserNameAndRoom({ name: value, room: 'room' }), 'socket_error_name_length');
-    assert.equal(checkUserNameAndRoom({ name: 'alice', room: value }), 'socket_error_room_length');
-  }
+test('trims both fields and preserves internal spaces', () => {
+  const user = parseJoin({ name: '  Alice B. ', room: '\tMovie  Night  ' });
+  assert.deepEqual(user, { name: 'Alice B.', room: 'Movie  Night' });
 });
 
-test('counts surrounding spaces toward the length of non-blank fields', () => {
-  assert.equal(checkUserNameAndRoom({ name: ' a', room: 'b ' }), null);
+test('accepts 24 characters after trimming both fields', () => {
+  const value = 'a'.repeat(24);
+  const padded = ` ${value} `;
+  assert.deepEqual(parseJoin({ name: padded, room: padded }), { name: value, room: value });
+});
+
+test('rejects names and rooms longer than 24 characters after trimming', () => {
+  const value = 'a'.repeat(25);
+  assert.deepEqual(parseJoin({ name: value, room: 'room' }), { error: 'socket_error_name_length' });
+  assert.deepEqual(parseJoin({ name: 'alice', room: value }), {
+    error: 'socket_error_room_length',
+  });
 });

@@ -14,7 +14,7 @@ import type {
   Share,
   User,
 } from 'syncwatch-types';
-import { checkUserNameAndRoom } from './validation.js';
+import { parseJoin } from './validation.js';
 import type { SocketId } from '../../node_modules/socket.io-adapter/dist/in-memory-adapter.d.ts';
 
 const debug = false;
@@ -145,12 +145,12 @@ io.on('connection', (socket) => {
     });
   });
 
-  socket.on('join', (data) => {
-    const err = checkUserNameAndRoom(data);
-    if (err) {
-      socket.emit('error', err);
+  socket.on('join', (payload) => {
+    const data = parseJoin(payload);
+    if ('error' in data) {
+      socket.emit('error', data.error);
       socket.disconnect();
-      if (debug) console.log(`Error join: ${err}`);
+      if (debug) console.log(`Error join: ${data.error}`);
       return;
     }
 

@@ -1,25 +1,29 @@
-import { serverError } from 'syncwatch-types';
+import { type ErrorEventSocket, serverError, type User } from 'syncwatch-types';
 
-export function checkUserNameAndRoom(data: unknown) {
+const maxLength = 24;
+
+export function parseJoin(data: unknown): User | { error: ErrorEventSocket } {
   if (typeof data !== 'object' || data === null) {
-    return serverError.socket_error_write_name;
+    return { error: serverError.socket_error_write_name };
   }
 
-  if (!('name' in data) || typeof data.name !== 'string' || !data.name.trim()) {
-    return serverError.socket_error_write_name;
+  const name = 'name' in data && typeof data.name === 'string' ? data.name.trim() : '';
+  if (!name) {
+    return { error: serverError.socket_error_write_name };
   }
 
-  if (data.name.length < 2 || data.name.length > 24) {
-    return serverError.socket_error_name_length;
+  if (name.length > maxLength) {
+    return { error: serverError.socket_error_name_length };
   }
 
-  if (!('room' in data) || typeof data.room !== 'string' || !data.room.trim()) {
-    return serverError.socket_error_write_room;
+  const room = 'room' in data && typeof data.room === 'string' ? data.room.trim() : '';
+  if (!room) {
+    return { error: serverError.socket_error_write_room };
   }
 
-  if (data.room.length < 2 || data.room.length > 24) {
-    return serverError.socket_error_room_length;
+  if (room.length > maxLength) {
+    return { error: serverError.socket_error_room_length };
   }
 
-  return null;
+  return { name, room };
 }

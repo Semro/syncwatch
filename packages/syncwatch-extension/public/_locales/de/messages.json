@@ -30,10 +30,8 @@
   "socket_event_reconnect_failed": { "message": "Wiederherstellung der Verbindung fehlgeschlagen" },
   "socket_error_write_name": { "message": "Gib deinen Namen ein" },
   "socket_error_write_room": { "message": "Gib den Raumnamen ein" },
-  "socket_error_name_length": { "message": "Dein Name muss zwischen 2 und 24 Zeichen lang sein" },
-  "socket_error_room_length": {
-    "message": "Der Raumname muss zwischen 2 und 24 Zeichen lang sein"
-  },
+  "socket_error_name_length": { "message": "Dein Name darf höchstens 24 Zeichen lang sein" },
+  "socket_error_room_length": { "message": "Der Raumname darf höchstens 24 Zeichen lang sein" },
   "socket_error_too_many_requests": { "message": "Zu viele Anfragen" },
   "options_button_save": { "message": "Speichern" },
   "options_saved": { "message": "Einstellungen gespeichert" },
