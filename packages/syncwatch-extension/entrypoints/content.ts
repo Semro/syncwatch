@@ -1,4 +1,5 @@
 import type { RoomEvent } from 'syncwatch-types';
+import { type NetflixCommand, netflixMessageSource } from '@/types/netflix';
 import type { ContentToBackgroundEvents, MessageArgs, MessageToContent } from '@/types/types';
 
 export default defineContentScript({
@@ -127,36 +128,17 @@ export default defineContentScript({
         return window.location.host === 'www.netflix.com';
       }
 
-      function fireEventNetflix(event: RoomEvent) {
-        switch (event.type) {
-          case 'play': {
-            window.postMessage({
-              action: 'seek',
-              time: event.currentTime,
-            });
-            window.postMessage({
-              action: 'play',
-            });
-            break;
-          }
-          case 'pause': {
-            window.postMessage({
-              action: 'pause',
-            });
-            window.postMessage({
-              action: 'seek',
-              time: event.currentTime,
-            });
-            break;
-          }
-          case 'seeked': {
-            window.postMessage({
-              action: 'seek',
-              time: event.currentTime,
-            });
-            break;
-          }
-        }
+      function sendToNetflix(command: NetflixCommand) {
+        window.postMessage({ ...command, source: netflixMessageSource }, window.location.origin);
+      }
+
+      function fireEventNetflix({ type, currentTime, playbackRate }: RoomEvent) {
+        sendToNetflix({ action: 'setPlaybackRate', playbackRate });
+        if (type === 'ratechange') return;
+
+        if (type === 'pause') sendToNetflix({ action: 'pause' });
+        sendToNetflix({ action: 'seek', time: currentTime });
+        if (type === 'play') sendToNetflix({ action: 'play' });
       }
 
       function fireEvent(event: RoomEvent) {

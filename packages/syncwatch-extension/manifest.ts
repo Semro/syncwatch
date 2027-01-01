@@ -42,16 +42,10 @@ const manifest = {
   '{{firefox}}.permissions': ['<all_urls>', 'tabs', 'storage', 'notifications'],
   '{{chrome}}.permissions': ['tabs', 'storage', 'notifications'],
   '{{chrome}}.host_permissions': ['<all_urls>'],
-  content_scripts: [
-    {
-      matches: ['https://www.netflix.com/*'],
-      js: ['js/players/netflix/loadNetflix.js'],
-    },
-  ],
-  '{{firefox}}.web_accessible_resources': ['js/players/netflix/netflix.js'],
+  '{{firefox}}.web_accessible_resources': ['netflix.js'],
   '{{chrome}}.web_accessible_resources': [
     {
-      resources: ['js/players/netflix/netflix.js'],
+      resources: ['netflix.js'],
       matches: ['https://www.netflix.com/*'],
     },
   ],
