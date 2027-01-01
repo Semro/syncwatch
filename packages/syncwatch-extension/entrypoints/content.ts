@@ -1,193 +1,64 @@
-import type { RoomEvent } from 'syncwatch-types';
-import { type NetflixCommand, netflixMessageSource } from '@/types/netflix';
+import { applyRoomEvent, handleVideoEvent, type VideoEvent, videoEvents } from '@/lib/playback';
 import type { ContentToBackgroundEvents, MessageArgs, MessageToContent } from '@/types/types';
+
+// Room locations start at -1 for the top window and append each nested frame's index.
+function frameLocation(frame: Window): string {
+  if (frame === frame.parent) return '-1';
+
+  const siblings = frame.parent.frames;
+  for (let i = 0; i < siblings.length; i++) {
+    if (siblings[i] === frame) return `${frameLocation(frame.parent)}${i}`;
+  }
+  throw new Error('Could not find the current frame in its parent');
+}
 
 export default defineContentScript({
   matches: ['<all_urls>'],
   allFrames: true,
   runAt: 'document_end',
 
-  main() {
-    {
-      const debug = false;
-      const eventTypes = ['playing', 'pause', 'seeked', 'ratechange', 'progress'] as const;
+  main(ctx): void {
+    const videos = document.getElementsByTagName('video');
 
-      interface EventHTMLVideoElement extends Event {
-        target: HTMLVideoElement;
-        type: (typeof eventTypes)[number];
-      }
+    function sendToBackground(...[from, payload]: MessageArgs<ContentToBackgroundEvents>): void {
+      if (ctx.isInvalid) return;
+      browser.runtime.sendMessage({ ...payload, from });
+    }
 
-      let nodes: HTMLVideoElement[] = [];
-      let recieved = false;
-      let recievedEvent: RoomEvent['type'];
-      let loading = false;
+    function onVideoEvent({ target }: Event, eventType: VideoEvent): void {
+      if (!(target instanceof HTMLVideoElement)) return;
+      const type = handleVideoEvent(target, eventType);
+      if (!type) return;
 
-      function sendToBackground(...[from, payload]: MessageArgs<ContentToBackgroundEvents>) {
-        try {
-          browser.runtime.sendMessage({ ...payload, from });
-        } catch (err) {
-          if (debug) console.error(err);
-        }
-      }
+      sendToBackground('contentRoomEvent', {
+        data: {
+          type,
+          location: frameLocation(window),
+          element: Array.from(videos).indexOf(target),
+          currentTime: target.currentTime,
+          playbackRate: target.playbackRate,
+        },
+      });
+    }
 
-      function iframeIndex(win: Window) {
-        // eslint-disable-next-line no-param-reassign
-        win = win || window;
-        if (win.parent !== win) {
-          for (let i = 0; i < win.parent.frames.length; i++) {
-            if (win.parent.frames[i] === win) {
-              return i;
-            }
-          }
-          throw Error('In a frame, but could not find myself');
-        } else {
-          return -1;
-        }
-      }
+    function onRoomMessage({ from, data }: MessageToContent): void {
+      if (from !== 'backgroundRoomEvent' || data.location !== frameLocation(window)) return;
 
-      function iframeFullIndex(win: Window): string {
-        // eslint-disable-next-line no-param-reassign
-        win = win || window;
-        if (iframeIndex(win) < 0) {
-          return '-1';
-        }
-        return `${iframeFullIndex(win.parent)}${iframeIndex(win)}`;
-      }
-
-      function broadcast(event: EventHTMLVideoElement) {
-        let eventTypeRoom: RoomEvent['type'];
-
-        if (event.type === 'progress') eventTypeRoom = 'pause';
-        else if (event.type === 'playing') eventTypeRoom = 'play';
-        else eventTypeRoom = event.type;
-
-        const eventSend: RoomEvent = {
-          location: iframeFullIndex(window),
-          type: eventTypeRoom,
-          element: nodes.indexOf(event.target),
-          currentTime: event.target.currentTime,
-          playbackRate: event.target.playbackRate,
-        };
-
-        sendToBackground('contentRoomEvent', { data: eventSend });
-        if (debug) console.log(`%cbroadcast: ${eventSend.type}`, 'background: #fefe22;');
-      }
-
-      function onProgress(event: EventHTMLVideoElement) {
-        const prevLoading = loading;
-        if (event.target.readyState < 3) loading = true;
-        else loading = false;
-        if (prevLoading === false && loading === true) {
-          broadcast(event);
-        }
-      }
-
-      function onEvent(event: EventHTMLVideoElement) {
-        //	if (event.type === 'progress') console.log('event:'+event.type+' '+event.target.readyState+' recieved: '+recieved+' loading: '+loading);
-        //	else console.log('event:'+event.type+' '+' recieved: '+recieved+' loading: '+loading);
-        if (recieved) {
-          if (recievedEvent === 'play') {
-            if (event.type === 'progress') {
-              onProgress(event);
-              recieved = false;
-            } else if (event.type === 'playing') recieved = false;
-          } else if (recievedEvent === 'pause') {
-            if (event.type === 'seeked') recieved = false;
-          } else if (recievedEvent === event.type) recieved = false;
-        } else if (event.type === 'seeked') {
-          if (event.target.paused) broadcast(event);
-        } else if (event.type === 'progress') {
-          onProgress(event);
-        } else broadcast(event);
-      }
-
-      function addListeners(nodesCollection: HTMLCollectionOf<HTMLVideoElement>) {
-        for (const node of nodesCollection) {
-          if (!node) break;
-          for (const eventType of eventTypes) {
-            // @ts-expect-error
-            node.addEventListener(eventType, onEvent, true);
-          }
-        }
-      }
-
-      function init() {
-        const nodesCollection = document.getElementsByTagName('video');
-        addListeners(nodesCollection);
-        nodes = Array.from(nodesCollection);
-      }
-
-      function errorOnEvent(err: DOMException) {
-        if (err.name === 'NotAllowedError') {
+      applyRoomEvent(videos[data.element], data).catch((error: unknown): void => {
+        if (error instanceof DOMException && error.name === 'NotAllowedError') {
           sendToBackground('errorOnEvent');
-        }
-      }
-
-      function isNetflix() {
-        // are we on the netflix.com page?
-        return window.location.host === 'www.netflix.com';
-      }
-
-      function sendToNetflix(command: NetflixCommand) {
-        window.postMessage({ ...command, source: netflixMessageSource }, window.location.origin);
-      }
-
-      function fireEventNetflix({ type, currentTime, playbackRate }: RoomEvent) {
-        sendToNetflix({ action: 'setPlaybackRate', playbackRate });
-        if (type === 'ratechange') return;
-
-        if (type === 'pause') sendToNetflix({ action: 'pause' });
-        sendToNetflix({ action: 'seek', time: currentTime });
-        if (type === 'play') sendToNetflix({ action: 'play' });
-      }
-
-      function fireEvent(event: RoomEvent) {
-        recieved = true;
-        recievedEvent = event.type;
-
-        // if we are on netflix.com use the custom function instead
-        if (isNetflix()) {
-          fireEventNetflix(event);
-          return;
-        }
-
-        const element = nodes[event.element];
-        if (!element) return;
-
-        element.playbackRate = event.playbackRate;
-        element.currentTime = event.currentTime;
-
-        switch (event.type) {
-          case 'play': {
-            element.play().catch(errorOnEvent);
-            break;
-          }
-          case 'pause': {
-            element.pause();
-            break;
-          }
-        }
-      }
-
-      init();
-
-      const observer = new MutationObserver(() => {
-        init();
-      });
-
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-      });
-
-      browser.runtime.onMessage.addListener((msg: MessageToContent) => {
-        if (msg.from === 'backgroundRoomEvent') {
-          if (msg.data.location === iframeFullIndex(window)) {
-            fireEvent(msg.data);
-            if (debug) console.log(`%crecieved: ${msg.data.type}`, 'background: #9966cc;');
-          }
         }
       });
     }
+
+    // Media events don't bubble. Capturing on the document also covers newly added videos.
+    for (const type of videoEvents) {
+      ctx.addEventListener(document, type, (event): void => onVideoEvent(event, type), {
+        capture: true,
+      });
+    }
+
+    browser.runtime.onMessage.addListener(onRoomMessage);
+    ctx.onInvalidated((): void => browser.runtime.onMessage.removeListener(onRoomMessage));
   },
 });
