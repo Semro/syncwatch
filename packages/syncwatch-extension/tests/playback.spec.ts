@@ -94,6 +94,21 @@ for (const phase of ['seeking', 'canplay'] as const) {
   });
 }
 
+test('preloading paused videos does not pause the room', async ({ page }) => {
+  const { video, outgoingEvents } = await openPlayer(page);
+  await video.evaluate(async (player: HTMLVideoElement) => {
+    for (let i = 0; i < 12; i++) {
+      const preview = player.cloneNode();
+      document.body.append(preview);
+      preview.dispatchEvent(new Event('progress'));
+    }
+
+    await player.play();
+  });
+
+  await expect.poll(outgoingEvents).toEqual(['play']);
+});
+
 test('a remote play that needs to buffer pauses and resumes the room', async ({ page }) => {
   const { resumeWithProgress, outgoingEvents } = await openPlayer(page, 'none');
   await resumeWithProgress('play');

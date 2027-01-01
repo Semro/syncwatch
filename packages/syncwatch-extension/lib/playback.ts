@@ -140,7 +140,7 @@ function handleBuffering(video: HTMLVideoElement, pending?: PendingCommand): 'pa
   // A seek within buffered data can temporarily lower readyState without stalling.
   if (pending?.wasBuffered && video.seeking) return;
 
-  if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+  if (video.paused || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
     buffering.delete(video);
     return;
   }
