@@ -1,12 +1,11 @@
 import type {
   ErrorEventSocket,
   RoomEvent,
+  ServerToClientsEvents,
   Share,
   SocketEvent,
   User,
-  UserList,
 } from 'syncwatch-types';
-
 import type { Browser } from 'wxt/browser';
 
 export interface ChromeTab extends Browser.tabs.Tab {
@@ -17,112 +16,50 @@ export interface ChromeTab extends Browser.tabs.Tab {
   url: NonNullable<Browser.tabs.Tab['url']>;
 }
 
-type BaseRuntimeMessage<From extends string, Data = {}> = {
-  from: From;
-} & Data;
+export type ConnectionStatus = SocketEvent | 'connecting...';
 
-const MessageNameContent = {
-  // TODO same as backgroundRoomEvent
-  contentRoomEvent: 'contentRoomEvent',
-  // TODO same as popupErrorOnEvent
-  contentErrorOnEvent: 'errorOnEvent',
-} as const;
-
-type MessageNameContentType = typeof MessageNameContent;
-
-type MessageContentRoomEvent = BaseRuntimeMessage<
-  MessageNameContentType['contentRoomEvent'],
-  { data: RoomEvent }
->;
-type MessageContentErrorOnEvent = BaseRuntimeMessage<MessageNameContentType['contentErrorOnEvent']>;
-
-type MessageContent = MessageContentRoomEvent | MessageContentErrorOnEvent;
-
-const MessageNamePopup = {
-  popupJoin: 'popupJoin',
-  popupShare: 'popupShare',
-  popupOpenVideo: 'popupOpenVideo',
-  popupGetUser: 'popupGetUser',
-  popupGetStatus: 'popupGetStatus',
-  popupGetUsersList: 'popupGetUsersList',
-  popupGetShare: 'popupGetShare',
-  popupDisconnect: 'popupDisconnect',
-  popupErrorOnEvent: 'errorOnEvent',
-} as const;
-
-type MessageJoin = BaseRuntimeMessage<typeof MessageNamePopup.popupJoin, { data: User }>;
-type MessagePopupShare = BaseRuntimeMessage<typeof MessageNamePopup.popupShare>;
-type MessagePopupOpenVideo = BaseRuntimeMessage<
-  typeof MessageNamePopup.popupOpenVideo,
-  { data: { url: string } }
->;
-type MessageGetUser = BaseRuntimeMessage<typeof MessageNamePopup.popupGetUser>;
-type MessageGetStatus = BaseRuntimeMessage<typeof MessageNamePopup.popupGetStatus>;
-type MessageGetUserList = BaseRuntimeMessage<typeof MessageNamePopup.popupGetUsersList>;
-type MessageGetShare = BaseRuntimeMessage<typeof MessageNamePopup.popupGetShare>;
-type MessageDisconnect = BaseRuntimeMessage<typeof MessageNamePopup.popupDisconnect>;
-type MessageErrorOnEvent = BaseRuntimeMessage<typeof MessageNamePopup.popupErrorOnEvent>;
-
-type MessagesPopup =
-  | MessageJoin
-  | MessagePopupShare
-  | MessagePopupOpenVideo
-  | MessageGetUser
-  | MessageGetStatus
-  | MessageGetUserList
-  | MessageGetShare
-  | MessageDisconnect
-  | MessageErrorOnEvent;
-
-const MessageNameBackground = {
-  backgroundStatus: 'backgroundStatus',
-  backgroundShare: 'backgroundShare',
-  backgroundSendUsersList: 'backgroundSendUsersList',
-  backgroundSendError: 'backgroundSendError',
-  backgroundSendUser: 'backgroundSendUser',
-  backgroundRoomEvent: 'backgroundRoomEvent',
-} as const;
-
-type MessageStatus = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundStatus,
-  { status: SocketEvent }
->;
-type MessageShare = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundShare,
-  { data: Share | undefined }
->;
-type MessageSendUsersList = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundSendUsersList,
-  { list: UserList }
->;
-type MessageSendError = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundSendError,
-  { error: ErrorEventSocket }
->;
-type MessageSendUser = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundSendUser,
-  { data: User }
->;
-type MessageBackgroundRoomEvent = BaseRuntimeMessage<
-  typeof MessageNameBackground.backgroundRoomEvent,
-  { data: RoomEvent }
->;
-
-type MessagesBackground =
-  | MessagesPopup
-  | MessageStatus
-  | MessageShare
-  | MessageSendUsersList
-  | MessageSendError
-  | MessageSendUser
-  | MessageBackgroundRoomEvent;
-
-export type RuntimeMessage = MessageContent | MessagesPopup | MessagesBackground;
-
-export const RuntimeMessageName = {
-  ...MessageNameContent,
-  ...MessageNameBackground,
-  ...MessageNamePopup,
+export type PopupToBackgroundEvents = {
+  popupJoin: (msg: { data: User }) => void;
+  popupShare: () => void;
+  popupOpenVideo: (msg: { data: Pick<Share, 'url'> }) => void;
+  popupGetUser: () => void;
+  popupGetStatus: () => void;
+  popupGetUsersList: () => void;
+  popupGetShare: () => void;
+  popupDisconnect: () => void;
 };
 
-export type RuntimeMessageNames = (typeof RuntimeMessageName)[keyof typeof RuntimeMessageName];
+export type ContentToBackgroundEvents = {
+  contentRoomEvent: (msg: { data: RoomEvent }) => void;
+  errorOnEvent: () => void;
+};
+
+export type BackgroundToPopupEvents = {
+  backgroundStatus: (msg: { status: ConnectionStatus }) => void;
+  backgroundShare: (msg: { data: Share | undefined }) => void;
+  backgroundSendUsersList: ServerToClientsEvents['usersList'];
+  backgroundSendError: (msg: { error: ErrorEventSocket }) => void;
+  backgroundSendUser: (msg: { data: User }) => void;
+};
+
+export type BackgroundToContentEvents = {
+  backgroundRoomEvent: ContentToBackgroundEvents['contentRoomEvent'];
+};
+
+type EventMap = Record<string, (payload: never) => void>;
+
+// Keep each event paired with its own arguments, including events with no payload.
+export type MessageArgs<Events extends EventMap> = {
+  [Event in keyof Events]: [from: Event, ...Parameters<Events[Event]>];
+}[keyof Events];
+
+type RuntimeMessage<Events extends EventMap> = {
+  [Event in keyof Events]: { from: Event } & (Parameters<Events[Event]> extends [infer Payload]
+    ? Payload
+    : {});
+}[keyof Events];
+export type MessageToBackground = RuntimeMessage<
+  ContentToBackgroundEvents & PopupToBackgroundEvents
+>;
+export type MessageToPopup = RuntimeMessage<BackgroundToPopupEvents>;
+export type MessageToContent = RuntimeMessage<BackgroundToContentEvents>;

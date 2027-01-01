@@ -1,15 +1,22 @@
-import { type ChromeTab, type RuntimeMessage, RuntimeMessageName } from '@/types/types';
-import { type Socket, io } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
 import {
   type ClientToServerEvents,
   type ErrorEventSocket,
   type RoomEvent,
   type ServerToClientsEvents,
   type Share,
+  socketEvents,
   type User,
   type UserList,
-  socketEvents,
 } from 'syncwatch-types';
+import type {
+  BackgroundToPopupEvents,
+  ChromeTab,
+  ConnectionStatus,
+  MessageArgs,
+  MessageToBackground,
+  MessageToContent,
+} from '@/types/types';
 
 export default defineBackground(() => {
   const debug = false;
@@ -18,15 +25,13 @@ export default defineBackground(() => {
 
   const isFirefox = import.meta.env.FIREFOX;
 
-  const storageUserShape = { room: null, name: null } as const;
-
   const defaultUrl = 'https://server.syncwatch.space/';
 
   let user: User | undefined;
 
   let socket: Socket<ServerToClientsEvents, ClientToServerEvents> | undefined;
 
-  let status = 'disconnect';
+  let status: ConnectionStatus = 'disconnect';
 
   let list: UserList = [];
 
@@ -36,24 +41,20 @@ export default defineBackground(() => {
 
   let connectionUrl = defaultUrl;
 
-  const chromeProxy = {
-    runtime: {
-      sendMessage: async (message: unknown) => {
-        try {
-          await browser.runtime.sendMessage(message);
-        } catch (e: unknown) {
-          if (
-            e instanceof Error &&
-            e.message === 'Could not establish connection. Receiving end does not exist.'
-          ) {
-            return;
-          } else {
-            throw e;
-          }
-        }
-      },
-    },
-  };
+  async function sendToPopup(...[from, payload]: MessageArgs<BackgroundToPopupEvents>) {
+    try {
+      await browser.runtime.sendMessage({ ...payload, from });
+    } catch (e) {
+      // The popup may be closed.
+      if (
+        e instanceof Error &&
+        e.message === 'Could not establish connection. Receiving end does not exist.'
+      ) {
+        return;
+      }
+      throw e;
+    }
+  }
 
   function isTabPropertiesPresent(tab: Browser.tabs.Tab): tab is ChromeTab {
     return !!tab.url && !!tab.title && !!tab.id;
@@ -76,19 +77,18 @@ export default defineBackground(() => {
   }
 
   function sendUserToPopup() {
-    browser.storage.sync.get(storageUserShape, (result) => {
-      chromeProxy.runtime.sendMessage({
-        from: RuntimeMessageName.backgroundSendUser,
-        data: result,
+    browser.storage.sync.get(['name', 'room'], ({ name, room }) => {
+      sendToPopup('backgroundSendUser', {
+        data: {
+          name: typeof name === 'string' ? name : '',
+          room: typeof room === 'string' ? room : '',
+        },
       });
     });
   }
 
   function sendStatusToPopup() {
-    chromeProxy.runtime.sendMessage({
-      from: RuntimeMessageName.backgroundStatus,
-      status,
-    });
+    sendToPopup('backgroundStatus', { status });
   }
 
   function setShare(newShare: typeof share) {
@@ -98,22 +98,16 @@ export default defineBackground(() => {
 
   function sendShareToPopup() {
     if (status === 'connect') {
-      chromeProxy.runtime.sendMessage({ from: RuntimeMessageName.backgroundShare, data: share });
+      sendToPopup('backgroundShare', { data: share });
     }
   }
 
   function sendUsersListToPopup() {
-    chromeProxy.runtime.sendMessage({
-      from: RuntimeMessageName.backgroundSendUsersList,
-      list,
-    });
+    sendToPopup('backgroundSendUsersList', { list });
   }
 
   function sendErrorToPopup(err: ErrorEventSocket) {
-    chromeProxy.runtime.sendMessage({
-      from: RuntimeMessageName.backgroundSendError,
-      error: err,
-    });
+    sendToPopup('backgroundSendError', { error: err });
   }
 
   function broadcast(event: RoomEvent, senderTab: Browser.tabs.Tab) {
@@ -273,8 +267,8 @@ export default defineBackground(() => {
 
     socket.on('message', (msg) => {
       if (syncTab) {
-        browser.tabs.sendMessage(syncTab.id, {
-          from: RuntimeMessageName.backgroundRoomEvent,
+        browser.tabs.sendMessage<MessageToContent>(syncTab.id, {
+          from: 'backgroundRoomEvent',
           data: msg,
         });
         if (debug) console.log(`socket.on: ${msg.type}`);
@@ -335,15 +329,15 @@ export default defineBackground(() => {
     }
   });
 
-  browser.runtime.onMessage.addListener((msg: RuntimeMessage, sender) => {
+  browser.runtime.onMessage.addListener((msg: MessageToBackground, sender) => {
     switch (msg.from) {
-      case RuntimeMessageName.contentRoomEvent: {
+      case 'contentRoomEvent': {
         if (sender.tab) {
           broadcast(msg.data, sender.tab);
         }
         break;
       }
-      case RuntimeMessageName.popupJoin: {
+      case 'popupJoin': {
         user = msg.data;
         storageUser(msg.data);
 
@@ -353,7 +347,7 @@ export default defineBackground(() => {
         }
         break;
       }
-      case RuntimeMessageName.popupShare: {
+      case 'popupShare': {
         browser.tabs.query({ active: true, lastFocusedWindow: true }, (tabs) => {
           const tab = tabs[0];
           if (tab) {
@@ -363,33 +357,33 @@ export default defineBackground(() => {
         });
         break;
       }
-      case RuntimeMessageName.popupOpenVideo: {
+      case 'popupOpenVideo': {
         openVideo(msg.data.url);
         break;
       }
-      case RuntimeMessageName.popupGetUser: {
+      case 'popupGetUser': {
         sendUserToPopup();
         break;
       }
-      case RuntimeMessageName.popupGetStatus: {
+      case 'popupGetStatus': {
         sendStatusToPopup();
         break;
       }
-      case RuntimeMessageName.popupGetUsersList: {
+      case 'popupGetUsersList': {
         sendUsersListToPopup();
         break;
       }
-      case RuntimeMessageName.popupGetShare: {
+      case 'popupGetShare': {
         sendShareToPopup();
         break;
       }
-      case RuntimeMessageName.popupDisconnect: {
+      case 'popupDisconnect': {
         if (socket) {
           socket.disconnect();
         }
         break;
       }
-      case RuntimeMessageName.popupErrorOnEvent: {
+      case 'errorOnEvent': {
         errorOnEventNotification();
         break;
       }

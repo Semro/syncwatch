@@ -4,21 +4,12 @@ import ReactDOM from 'react-dom/client';
 import '@/css/theme.css';
 import '@gravity-ui/uikit/styles/styles.css';
 
-import { type RuntimeMessage, RuntimeMessageName } from '@/types/types';
 import { Button, Flex, Link, Text, TextInput, ThemeProvider } from '@gravity-ui/uikit';
 import type { Share, User, UserList } from 'syncwatch-types';
+import type { MessageArgs, MessageToPopup, PopupToBackgroundEvents } from '@/types/types';
 
-const typesOfData = [
-  RuntimeMessageName.popupGetUser,
-  RuntimeMessageName.popupGetStatus,
-  RuntimeMessageName.popupGetUsersList,
-  RuntimeMessageName.popupGetShare,
-] as const;
-
-function getData(type: (typeof typesOfData)[number]) {
-  browser.runtime.sendMessage({
-    from: type,
-  });
+function sendToBackground(...[from, payload]: MessageArgs<PopupToBackgroundEvents>) {
+  browser.runtime.sendMessage({ ...payload, from });
 }
 
 function getFaviconFromUrl(url: string) {
@@ -38,31 +29,28 @@ function Popup() {
   const isConnected = connectButtonValue === browser.i18n.getMessage('popup_button_disconnect');
 
   function onClickShare() {
-    browser.runtime.sendMessage({ from: RuntimeMessageName.popupShare });
+    sendToBackground('popupShare');
   }
 
   function onClickVideoLink(event: React.MouseEvent<HTMLAnchorElement, MouseEvent>) {
     if (share) {
-      browser.runtime.sendMessage({
-        from: RuntimeMessageName.popupOpenVideo,
-        data: { url: share.url },
-      });
+      sendToBackground('popupOpenVideo', { data: { url: share.url } });
     }
     event.preventDefault();
   }
 
   function onClickConnect() {
     if (isConnected) {
-      browser.runtime.sendMessage({ from: RuntimeMessageName.popupDisconnect });
-    } else {
-      browser.runtime.sendMessage({ from: RuntimeMessageName.popupJoin, data: user });
+      sendToBackground('popupDisconnect');
+    } else if (user) {
+      sendToBackground('popupJoin', { data: user });
       setConnectButtonValue(`${browser.i18n.getMessage('popup_button_connecting')}...`);
       setConnectionError('');
     }
   }
 
-  function onRuntimeMessage(msg: RuntimeMessage) {
-    if (msg.from === RuntimeMessageName.backgroundStatus) {
+  function onRuntimeMessage(msg: MessageToPopup) {
+    if (msg.from === 'backgroundStatus') {
       if (msg.status === 'connect') {
         setConnectButtonValue(browser.i18n.getMessage('popup_button_disconnect'));
       } else {
@@ -70,20 +58,24 @@ function Popup() {
         setUsers([]);
         setShare(undefined);
       }
-      setConnectionStatus(browser.i18n.getMessage(`socket_event_${msg.status}`));
+      setConnectionStatus(
+        browser.i18n.getMessage(
+          msg.status === 'connecting...' ? 'popup_button_connecting' : `socket_event_${msg.status}`,
+        ),
+      );
     }
-    if (msg.from === RuntimeMessageName.backgroundShare) {
+    if (msg.from === 'backgroundShare') {
       if (msg.data) {
         setShare(msg.data);
       }
     }
-    if (msg.from === RuntimeMessageName.backgroundSendUsersList) {
+    if (msg.from === 'backgroundSendUsersList') {
       setUsers(msg.list);
     }
-    if (msg.from === RuntimeMessageName.backgroundSendError) {
+    if (msg.from === 'backgroundSendError') {
       setConnectionError(browser.i18n.getMessage(msg.error));
     }
-    if (msg.from === RuntimeMessageName.backgroundSendUser && msg.data) {
+    if (msg.from === 'backgroundSendUser') {
       setUser(msg.data);
     }
   }
@@ -91,7 +83,10 @@ function Popup() {
   useEffect(() => {
     browser.runtime.onMessage.addListener(onRuntimeMessage);
 
-    for (const val of typesOfData) getData(val);
+    sendToBackground('popupGetUser');
+    sendToBackground('popupGetStatus');
+    sendToBackground('popupGetUsersList');
+    sendToBackground('popupGetShare');
 
     return () => {
       browser.runtime.onMessage.removeListener(onRuntimeMessage);

@@ -1,5 +1,5 @@
-import { type RuntimeMessage, RuntimeMessageName } from '@/types/types';
 import type { RoomEvent } from 'syncwatch-types';
+import type { ContentToBackgroundEvents, MessageArgs, MessageToContent } from '@/types/types';
 
 export default defineContentScript({
   matches: ['<all_urls>'],
@@ -21,9 +21,9 @@ export default defineContentScript({
       let recievedEvent: RoomEvent['type'];
       let loading = false;
 
-      function sendMessageInRuntime(msg: RuntimeMessage) {
+      function sendToBackground(...[from, payload]: MessageArgs<ContentToBackgroundEvents>) {
         try {
-          browser.runtime.sendMessage(msg);
+          browser.runtime.sendMessage({ ...payload, from });
         } catch (err) {
           if (debug) console.error(err);
         }
@@ -54,24 +54,21 @@ export default defineContentScript({
       }
 
       function broadcast(event: EventHTMLVideoElement) {
-        let eventTypeRoom;
+        let eventTypeRoom: RoomEvent['type'];
 
         if (event.type === 'progress') eventTypeRoom = 'pause';
         else if (event.type === 'playing') eventTypeRoom = 'play';
         else eventTypeRoom = event.type;
 
-        const eventSend = {
+        const eventSend: RoomEvent = {
           location: iframeFullIndex(window),
-          type: eventTypeRoom as RoomEvent['type'],
+          type: eventTypeRoom,
           element: nodes.indexOf(event.target),
           currentTime: event.target.currentTime,
           playbackRate: event.target.playbackRate,
         };
 
-        sendMessageInRuntime({
-          from: RuntimeMessageName.contentRoomEvent,
-          data: eventSend,
-        });
+        sendToBackground('contentRoomEvent', { data: eventSend });
         if (debug) console.log(`%cbroadcast: ${eventSend.type}`, 'background: #fefe22;');
       }
 
@@ -121,9 +118,7 @@ export default defineContentScript({
 
       function errorOnEvent(err: DOMException) {
         if (err.name === 'NotAllowedError') {
-          sendMessageInRuntime({
-            from: RuntimeMessageName.popupErrorOnEvent,
-          });
+          sendToBackground('errorOnEvent');
         }
       }
 
@@ -203,8 +198,8 @@ export default defineContentScript({
         subtree: true,
       });
 
-      browser.runtime.onMessage.addListener((msg: RuntimeMessage) => {
-        if (msg.from === RuntimeMessageName.backgroundRoomEvent) {
+      browser.runtime.onMessage.addListener((msg: MessageToContent) => {
+        if (msg.from === 'backgroundRoomEvent') {
           if (msg.data.location === iframeFullIndex(window)) {
             fireEvent(msg.data);
             if (debug) console.log(`%crecieved: ${msg.data.type}`, 'background: #9966cc;');
