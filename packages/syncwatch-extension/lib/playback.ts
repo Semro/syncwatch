@@ -5,11 +5,11 @@ export const videoEvents = ['playing', 'pause', 'seeked', 'ratechange', 'progres
 export type VideoEvent = (typeof videoEvents)[number];
 
 // Ignore events caused by a room command until the browser finishes applying it.
-type PendingCommand =
-  { completesOn: 'playing'; wasBuffered: boolean } | { completesOn: 'seeked' | 'ratechange' };
+type PendingCommand = { completesOn: 'playing'; wasBuffered: boolean } | { completesOn: 'seeked' };
 
 interface VideoState {
   pendingCommand?: PendingCommand;
+  syncedRate?: number;
   buffering: boolean;
 }
 
@@ -34,26 +34,20 @@ function isBuffered(ranges: TimeRanges, time: number): boolean {
 function trackRoomCommand(
   video: HTMLVideoElement,
   state: VideoState,
-  event: RoomEvent,
+  type: Exclude<RoomEvent['type'], 'ratechange'>,
+  currentTime: number,
 ): PendingCommand {
   let command: PendingCommand;
-  switch (event.type) {
-    case 'play':
-      // The room resumed, so an ongoing stall needs to pause it again.
-      state.buffering = false;
-      command = {
-        completesOn: 'playing',
-        wasBuffered: isBuffered(video.buffered, event.currentTime),
-      };
-      break;
-    case 'pause':
-    case 'seeked':
-      // A remote pause also sets currentTime, so wait for the seek to finish.
-      command = { completesOn: 'seeked' };
-      break;
-    case 'ratechange':
-      command = { completesOn: 'ratechange' };
-      break;
+  if (type === 'play') {
+    // The room resumed, so an ongoing stall needs to pause it again.
+    state.buffering = false;
+    command = {
+      completesOn: 'playing',
+      wasBuffered: isBuffered(video.buffered, currentTime),
+    };
+  } else {
+    // A remote pause also sets currentTime, so wait for the seek to finish.
+    command = { completesOn: 'seeked' };
   }
   state.pendingCommand = command;
   return command;
@@ -62,6 +56,24 @@ function trackRoomCommand(
 function cancelRemotePlay(video: HTMLVideoElement, state: VideoState): void {
   // The seek started by play can finish after play itself was cancelled.
   state.pendingCommand = video.seeking ? { completesOn: 'seeked' } : undefined;
+}
+
+// Room commands supply a rate. Browser events report the video's current rate.
+function syncPlaybackRate(
+  video: HTMLVideoElement,
+  state: VideoState,
+  roomRate?: number,
+): 'ratechange' | undefined {
+  const fromRoom = roomRate !== undefined;
+  if (fromRoom) {
+    if (video.playbackRate === roomRate) return;
+    video.playbackRate = roomRate;
+  }
+
+  // Multiple queued ratechange events can all report the latest speed.
+  if (state.syncedRate === video.playbackRate) return;
+  state.syncedRate = video.playbackRate;
+  return fromRoom ? undefined : 'ratechange';
 }
 
 export async function applyRoomEvent(
@@ -73,8 +85,10 @@ export async function applyRoomEvent(
   if (!video) return;
 
   const state = getVideoState(video);
-  const command = trackRoomCommand(video, state, event);
-  video.playbackRate = event.playbackRate;
+  syncPlaybackRate(video, state, event.playbackRate);
+  if (event.type === 'ratechange') return;
+
+  const command = trackRoomCommand(video, state, event.type, event.currentTime);
   video.currentTime = event.currentTime;
 
   if (event.type === 'pause') video.pause();
@@ -135,6 +149,8 @@ export function handleVideoEvent(
 ): RoomEvent['type'] | undefined {
   if (isNetflix) return handleNetflixEvent(video, type);
   const state = getVideoState(video);
+
+  if (type === 'ratechange') return syncPlaybackRate(video, state);
   if (type === 'progress') return handleBuffering(video, state);
   if (type === 'playing' || type === 'pause') state.buffering = false;
 

@@ -14,21 +14,21 @@ async function mockRoom(page: Page) {
     const tabId = tab?.id;
     if (tabId === undefined) throw new Error('Video tab missing');
 
-    const events: RoomEvent['type'][] = [];
+    const events: RoomEvent[] = [];
     browser.runtime.onMessage.addListener((msg: MessageToBackground, sender) => {
-      if (sender.tab?.id === tabId && msg.from === 'contentRoomEvent') events.push(msg.data.type);
+      if (sender.tab?.id === tabId && msg.from === 'contentRoomEvent') events.push(msg.data);
     });
 
     return { tabId, events };
   }, page.url());
 
-  function sendRemote(type: 'pause' | 'play') {
+  function sendRemote(type: RoomEvent['type'], playbackRate = 1) {
     const event: RoomEvent = {
       location: '-1',
       type,
       element: 0,
       currentTime: sharedTime,
-      playbackRate: 1,
+      playbackRate,
     };
     return room.evaluate(
       ({ tabId }, data) =>
@@ -37,7 +37,11 @@ async function mockRoom(page: Page) {
     );
   }
 
-  return { sendRemote, outgoingEvents: () => room.evaluate(({ events }) => events) };
+  return {
+    sendRemote,
+    outgoingEvents: () => room.evaluate(({ events }) => events.map((event) => event.type)),
+    outgoingRates: () => room.evaluate(({ events }) => events.map((event) => event.playbackRate)),
+  };
 }
 
 async function openPlayer(page: Page, preload: 'auto' | 'none' = 'auto') {
@@ -52,7 +56,26 @@ async function openPlayer(page: Page, preload: 'auto' | 'none' = 'auto') {
   const video = page.locator('video').first();
   if (preload === 'auto') await expect(video).toHaveJSProperty('readyState', 4);
 
-  const { sendRemote, outgoingEvents } = await mockRoom(page);
+  const room = await mockRoom(page);
+
+  // Hold a native event before it reaches the extension's document listener.
+  function delayUntilRateChange(type: 'playing' | 'ratechange') {
+    return video.evaluate((v, type) => {
+      const options = { capture: true, once: true };
+      function hold(event: Event) {
+        event.stopPropagation();
+        window.addEventListener(
+          'ratechange',
+          () => {
+            v.dispatchEvent(event);
+            v.setAttribute('data-replayed', type);
+          },
+          options,
+        );
+      }
+      window.addEventListener(type, hold, options);
+    }, type);
+  }
 
   // Reproduce a streaming player's progress event before the browser fires playing.
   async function resumeWithProgress(phase: 'seeking' | 'canplay' | 'play') {
@@ -66,7 +89,7 @@ async function openPlayer(page: Page, preload: 'auto' | 'none' = 'auto') {
         { once: true },
       );
     }, phase);
-    await sendRemote('play');
+    await room.sendRemote('play');
     await expect(video).toHaveAttribute('data-progress', phase);
   }
 
@@ -76,7 +99,7 @@ async function openPlayer(page: Page, preload: 'auto' | 'none' = 'auto') {
       .toBeGreaterThan(sharedTime + 0.2);
   }
 
-  return { video, sendRemote, outgoingEvents, resumeWithProgress, expectPlaybackToAdvance };
+  return { video, ...room, delayUntilRateChange, resumeWithProgress, expectPlaybackToAdvance };
 }
 
 for (const phase of ['seeking', 'canplay'] as const) {
@@ -134,6 +157,60 @@ test('a new remote play can pause the room again while still buffering', async (
   }
 
   await expect.poll(player.outgoingEvents).toEqual(['pause', 'pause', 'play']);
+});
+
+test('an unchanged remote rate leaves local playback controls active', async ({ page }) => {
+  const { video, sendRemote, outgoingEvents } = await openPlayer(page);
+  await sendRemote('ratechange', 1);
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await v.play();
+    v.pause();
+  });
+  await expect.poll(outgoingEvents).toEqual(['play', 'pause']);
+});
+
+test('a remote speed change does not seek or echo back to the room', async ({ page }) => {
+  const { video, sendRemote, outgoingEvents } = await openPlayer(page);
+  await sendRemote('ratechange', 1.5);
+  await expect(video).toHaveJSProperty('playbackRate', 1.5);
+  await expect(video).toHaveJSProperty('currentTime', 0);
+
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.playbackRate = 2;
+  });
+  await expect.poll(outgoingEvents).toEqual(['ratechange']);
+});
+
+test('a speed change keeps a remote play pending', async ({ page }) => {
+  const player = await openPlayer(page);
+  await player.delayUntilRateChange('playing');
+  await player.sendRemote('play');
+  await player.expectPlaybackToAdvance();
+  await player.sendRemote('ratechange', 1.5);
+  await expect(player.video).toHaveAttribute('data-replayed', 'playing');
+  await player.video.evaluate((v: HTMLVideoElement) => v.pause());
+  await expect.poll(player.outgoingEvents).toEqual(['pause']);
+});
+
+test('overlapping remote speed changes only broadcast subsequent local changes', async ({
+  page,
+}) => {
+  const { video, sendRemote, outgoingRates, delayUntilRateChange } = await openPlayer(page);
+  await delayUntilRateChange('ratechange');
+  await sendRemote('ratechange', 1.5);
+  await sendRemote('pause', 2);
+  await expect(video).toHaveAttribute('data-replayed', 'ratechange');
+  await expect(video).toHaveJSProperty('playbackRate', 2);
+  await expect(video).toHaveJSProperty('seeking', false);
+
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.playbackRate = 1.25;
+  });
+  await expect.poll(outgoingRates).toEqual([1.25]);
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.playbackRate = 2;
+  });
+  await expect.poll(outgoingRates).toEqual([1.25, 2]);
 });
 
 test('a local pause can interrupt a remote resume', async ({ page }) => {
