@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import dotenv from 'dotenv';
-import { type Socket, io } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
 import type {
   ClientToServerEvents,
   RoomEvent,
@@ -138,16 +138,16 @@ test('user scenario', async ({ page, extensionId, context }) => {
     await pageVideo.close();
   });
 
-  await test.step('Open a shared video', async () => {
+  async function openSharedVideo() {
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
+    const videoTab = context.waitForEvent('page', (tab) => tab.url() === pageVideoMediaEventsUrl);
     await page.getByTestId('shared').click();
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    const newPage = await pagePromise;
-    await expect(newPage).toHaveURL(pageVideoMediaEventsUrl);
+    return videoTab;
+  }
 
+  await test.step('Open a shared video', async () => {
+    const newPage = await openSharedVideo();
+    await expect(newPage).toHaveURL(pageVideoMediaEventsUrl);
     await newPage.close();
   });
 
@@ -162,13 +162,7 @@ test('user scenario', async ({ page, extensionId, context }) => {
   });
 
   await test.step('Dispatch events from server to video player', async () => {
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
-    await page.getByTestId('shared').click();
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    const newPage = await pagePromise;
+    const newPage = await openSharedVideo();
 
     const videoElement = newPage.locator('#video');
     await expect(videoElement).toHaveCount(1);
@@ -226,13 +220,7 @@ test('user scenario', async ({ page, extensionId, context }) => {
   });
 
   await test.step('On page reload, tab should still be synced', async () => {
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
-    await page.getByTestId('shared').click();
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    const newPage = await pagePromise;
+    const newPage = await openSharedVideo();
 
     await newPage.reload();
 
@@ -254,13 +242,7 @@ test('user scenario', async ({ page, extensionId, context }) => {
   });
 
   await test.step('On tabs URL change, tab should not be in sync', async () => {
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
-    await page.getByTestId('shared').click();
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    const newPage = await pagePromise;
+    const newPage = await openSharedVideo();
 
     await newPage.goto(`${pageVideoMediaEventsUrl}?test=1`);
 
@@ -282,13 +264,7 @@ test('user scenario', async ({ page, extensionId, context }) => {
   });
 
   await test.step('On clicking "disconnect", and then "connect" in popup tab should be in sync', async () => {
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
-    await page.getByTestId('shared').click();
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    const newPage = await pagePromise;
+    const newPage = await openSharedVideo();
 
     const videoElement = newPage.locator('#video');
     await expect(videoElement).toHaveCount(1);
@@ -311,13 +287,7 @@ test('user scenario', async ({ page, extensionId, context }) => {
   });
 
   await test.step('Video event should reach other user in the room', async () => {
-    await page.goto(`chrome-extension://${extensionId}/popup.html`);
-
-    const pagePromise = page
-      .context()
-      .waitForEvent('page', (p) => p.url() === pageVideoMediaEventsUrl);
-    await page.getByTestId('shared').click();
-    const newPage = await pagePromise;
+    const newPage = await openSharedVideo();
 
     const videoElement = newPage.locator('#video');
 
