@@ -22,6 +22,8 @@ function trackRoomCommand(video: HTMLVideoElement, event: RoomEvent): PendingCom
   let command: PendingCommand;
   switch (event.type) {
     case 'play':
+      // The room resumed, so an ongoing stall needs to pause it again.
+      buffering.delete(video);
       command = {
         completesOn: 'playing',
         wasBuffered: isBuffered(video.buffered, event.currentTime),
@@ -117,7 +119,7 @@ export function handleVideoEvent(
   if (isNetflix) return handleNetflixEvent(video, type);
   const pending = pendingCommands.get(video);
   if (type === 'progress') return handleBuffering(video, pending);
-  if (type === 'playing') buffering.delete(video);
+  if (type === 'playing' || type === 'pause') buffering.delete(video);
 
   // A local pause interrupts a remote resume and must still reach the room.
   if (type === 'pause' && pending?.completesOn === 'playing' && video.paused) {

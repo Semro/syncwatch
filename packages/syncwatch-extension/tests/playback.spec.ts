@@ -115,6 +115,27 @@ test('a remote play that needs to buffer pauses and resumes the room', async ({ 
   await expect.poll(outgoingEvents).toEqual(['pause', 'play']);
 });
 
+test('a new remote play can pause the room again while still buffering', async ({ page }) => {
+  const player = await openPlayer(page, 'none');
+  const load = Promise.withResolvers<void>();
+  await page.route('**/trailer.mp4', async (route) => {
+    await load.promise;
+    await route.continue();
+  });
+
+  try {
+    await player.resumeWithProgress('play');
+    await expect.poll(player.outgoingEvents).toEqual(['pause']);
+
+    await player.sendRemote('play');
+    await player.video.dispatchEvent('progress');
+  } finally {
+    load.resolve();
+  }
+
+  await expect.poll(player.outgoingEvents).toEqual(['pause', 'pause', 'play']);
+});
+
 test('a local pause can interrupt a remote resume', async ({ page }) => {
   const { video, sendRemote, outgoingEvents } = await openPlayer(page);
   await video.evaluate((v: HTMLVideoElement) => {
