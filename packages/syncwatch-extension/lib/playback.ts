@@ -8,8 +8,21 @@ export type VideoEvent = (typeof videoEvents)[number];
 type PendingCommand =
   { completesOn: 'playing'; wasBuffered: boolean } | { completesOn: 'seeked' | 'ratechange' };
 
-const pendingCommands = new WeakMap<HTMLVideoElement, PendingCommand>();
-const buffering = new WeakSet<HTMLVideoElement>();
+interface VideoState {
+  pendingCommand?: PendingCommand;
+  buffering: boolean;
+}
+
+const videoStates = new WeakMap<HTMLVideoElement, VideoState>();
+
+function getVideoState(video: HTMLVideoElement): VideoState {
+  let state = videoStates.get(video);
+  if (!state) {
+    state = { buffering: false };
+    videoStates.set(video, state);
+  }
+  return state;
+}
 
 function isBuffered(ranges: TimeRanges, time: number): boolean {
   for (let i = 0; i < ranges.length; i++) {
@@ -18,12 +31,16 @@ function isBuffered(ranges: TimeRanges, time: number): boolean {
   return false;
 }
 
-function trackRoomCommand(video: HTMLVideoElement, event: RoomEvent): PendingCommand {
+function trackRoomCommand(
+  video: HTMLVideoElement,
+  state: VideoState,
+  event: RoomEvent,
+): PendingCommand {
   let command: PendingCommand;
   switch (event.type) {
     case 'play':
       // The room resumed, so an ongoing stall needs to pause it again.
-      buffering.delete(video);
+      state.buffering = false;
       command = {
         completesOn: 'playing',
         wasBuffered: isBuffered(video.buffered, event.currentTime),
@@ -38,14 +55,13 @@ function trackRoomCommand(video: HTMLVideoElement, event: RoomEvent): PendingCom
       command = { completesOn: 'ratechange' };
       break;
   }
-  pendingCommands.set(video, command);
+  state.pendingCommand = command;
   return command;
 }
 
-function cancelRemotePlay(video: HTMLVideoElement): void {
+function cancelRemotePlay(video: HTMLVideoElement, state: VideoState): void {
   // The seek started by play can finish after play itself was cancelled.
-  if (video.seeking) pendingCommands.set(video, { completesOn: 'seeked' });
-  else pendingCommands.delete(video);
+  state.pendingCommand = video.seeking ? { completesOn: 'seeked' } : undefined;
 }
 
 export async function applyRoomEvent(
@@ -56,7 +72,8 @@ export async function applyRoomEvent(
   if (isNetflix) return applyNetflixEvent(event);
   if (!video) return;
 
-  const command = trackRoomCommand(video, event);
+  const state = getVideoState(video);
+  const command = trackRoomCommand(video, state, event);
   video.playbackRate = event.playbackRate;
   video.currentTime = event.currentTime;
 
@@ -67,7 +84,7 @@ export async function applyRoomEvent(
     await video.play();
   } catch (error) {
     // A newer command may have arrived while play() was pending.
-    if (pendingCommands.get(video) === command) cancelRemotePlay(video);
+    if (state.pendingCommand === command) cancelRemotePlay(video, state);
     throw error;
   }
 }
@@ -117,18 +134,19 @@ export function handleVideoEvent(
   type: VideoEvent,
 ): RoomEvent['type'] | undefined {
   if (isNetflix) return handleNetflixEvent(video, type);
-  const pending = pendingCommands.get(video);
-  if (type === 'progress') return handleBuffering(video, pending);
-  if (type === 'playing' || type === 'pause') buffering.delete(video);
+  const state = getVideoState(video);
+  if (type === 'progress') return handleBuffering(video, state);
+  if (type === 'playing' || type === 'pause') state.buffering = false;
 
   // A local pause interrupts a remote resume and must still reach the room.
+  const pending = state.pendingCommand;
   if (type === 'pause' && pending?.completesOn === 'playing' && video.paused) {
-    cancelRemotePlay(video);
+    cancelRemotePlay(video, state);
     return 'pause';
   }
 
   if (pending) {
-    if (type === pending.completesOn) pendingCommands.delete(video);
+    if (type === pending.completesOn) state.pendingCommand = undefined;
     return;
   }
 
@@ -137,19 +155,20 @@ export function handleVideoEvent(
   return type === 'playing' ? 'play' : type;
 }
 
-function handleBuffering(video: HTMLVideoElement, pending?: PendingCommand): 'pause' | undefined {
+function handleBuffering(video: HTMLVideoElement, state: VideoState): 'pause' | undefined {
+  const pending = state.pendingCommand;
   if (pending && pending.completesOn !== 'playing') return;
   // A seek within buffered data can temporarily lower readyState without stalling.
   if (pending?.wasBuffered && video.seeking) return;
 
   if (video.paused || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
-    buffering.delete(video);
+    state.buffering = false;
     return;
   }
-  if (buffering.has(video)) return;
+  if (state.buffering) return;
 
   // Pause the room once and let the next playing event resume it.
-  buffering.add(video);
-  pendingCommands.delete(video);
+  state.buffering = true;
+  state.pendingCommand = undefined;
   return 'pause';
 }
