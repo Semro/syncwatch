@@ -10,6 +10,6 @@
     "locales": "node locales.js && cd ../../ && npm run lint"
   },
   "devDependencies": {
-    "csv-locales": "^1.2.2"
+    "csv-parse": "^7.0.2"
   }
 }

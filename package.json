@@ -22,9 +22,9 @@
     "typescript": "^7.1.2"
   },
   "overrides": {
-    "csv-locales": {
-      "csv-parse": "^4.16.3",
-      "fs-extra": "^11.4.1"
-    }
+    "cheerio-select@2": "git+https://github.com/cheeriojs/cheerio-select.git#b7cf4f6b0a0139113f98071a4008d4b330a278b3",
+    "domutils@3": "^4.1.2",
+    "minimatch@10": "^11.0.8",
+    "parse5@7": "^8.1.1"
   }
 }
